@@ -1,5 +1,23 @@
 # Release validation — 0.3.0
 
+## Browser history recovery — 0.3.4, 2026-11-29
+
+- In isolated Chrome 158 on macOS, the new test failed on 0.3.3 when browser
+  history reloaded the index. All 17 scenarios passed on 0.3.4 with both
+  default caching and the back/forward cache disabled. The test covers source
+  navigation after Back, Forward, and reload, plus a fresh URL without
+  authorization.
+- The local SDK build passed 351 packaged HTTP/navigation contract checks.
+  The unsigned ZIP passed distribution and checksum validation.
+- The signed upload package was built with JDK 25.0.2. All 13 PSI tests and 351
+  HTTP/navigation checks passed. Plugin Verifier 1.411 reported Compatible for
+  IDEA 2026.2.3 (IU-262.10968.63). Marketplace ZIP Signer 0.1.45 verified the
+  author signature against `docs/release-signing.crt`. The signed distribution
+  check and SHA-256 validation passed.
+- Upload ZIP: `build/distributions/diagram-source-navigator-0.3.4-signed.zip`.
+  SHA-256: `6b0417e3996dd33d709b3b00a122c1006b3bf34dc1d9955dd00519b4407426c0`.
+  Manual IDEA acceptance, remote CI, and Marketplace publication remain pending.
+
 ## Upload package — 0.3.3, 2026-11-29
 
 Signed the 0.3.3 candidate from the uncommitted working tree on top of `64aea89`

@@ -15,8 +15,11 @@ are outside the current verified scope. See `docs/VALIDATION.md` for actual resu
 
 Navigation uses a project-scoped loopback HTTP service, a per-session bearer
 token, Host/Origin checks, bounded requests, and expiring navigation tasks. Closing
-the project or opening a new diagram invalidates the previous session. Tokens
-remain in browser memory and must not appear in logs or exported reports.
+the project or opening a new diagram invalidates the previous session. The
+bridge removes the token from the address bar and keeps it in the opening tab's
+origin-scoped session storage for history restoration. A fresh URL without an
+authorized history entry does not reuse it. Tokens must not appear in logs or
+exported reports.
 
 Open only trusted HTML. The selected page executes in the user's external
 browser and receives the navigation token; any scripts included by that page

@@ -75,6 +75,7 @@ flowchart TB
   http = createServer(async (request, response) => {
     try {
       const path = new URL(request.url, 'http://localhost').pathname;
+      response.setHeader('Cache-Control', 'no-store');
       if (path === '/index.html' && scenario.index) {
         const links = encodeURIComponent(JSON.stringify(['/fixture']));
         response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
@@ -135,6 +136,7 @@ flowchart TB
   await new Promise((resolve, reject) => { http.once('error', reject); http.listen(0, '127.0.0.1', resolve); });
   const origin = 'http://127.0.0.1:' + http.address().port;
   chrome = spawn(executable, ['--headless=new', '--no-first-run', '--no-default-browser-check',
+        ...(process.env.NAVIGATOR_DISABLE_BFCACHE === '1' ? ['--disable-features=BackForwardCache'] : []),
         '--disable-background-networking', '--disable-component-update', '--disable-sync', '--metrics-recording-only',
         '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--password-store=basic', '--user-data-dir=' + join(temporary, 'profile'), '--remote-debugging-pipe', 'about:blank'],
       {stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe']});
@@ -226,6 +228,47 @@ flowchart TB
     await page.click('#class-valid');
     await until(() => scenario.requests.length === 1, 'linked page navigates');
     assert.deepEqual(scenario.requests[0], {className: 'demo.Valid'});
+  });
+
+  await check('index handoff survives history navigation and reload', async () => {
+    const page = await open({index: true});
+    const revisit = async (offset, pathname) => {
+      const history = await cdp('Page.getNavigationHistory', {}, page.session);
+      await cdp('Page.navigateToHistoryEntry', {entryId: history.entries[history.currentIndex + offset].id}, page.session);
+      await until(() => page.evaluate(
+          `location.pathname === ${JSON.stringify(pathname)} && document.readyState === 'complete'`), 'history entry');
+    };
+    const navigateToSource = async count => {
+      await until(() => page.evaluate("document.documentElement?.dataset.ideaBridgeReady === 'true'"), 'diagram bridge');
+      assert.equal(await page.evaluate('location.hash'), '');
+      await page.click('#class-valid');
+      await until(async () => scenario.requests.length === count && (await page.text()).includes('已在 IDEA 打开'),
+          'history entry navigates');
+    };
+    await page.click('#diagram');
+    await navigateToSource(1);
+
+    await revisit(-1, '/index.html');
+    assert.equal(await page.evaluate('location.hash'), '');
+    assert.equal(await page.evaluate("!!document.querySelector('#diagram')?.hash"), true, 'back restores handoff');
+    await revisit(1, '/fixture');
+    await navigateToSource(2);
+
+    await revisit(-1, '/index.html');
+    // Force a new document even when the back/forward cache preserved the original.
+    await page.evaluate("window.beforeReload = true");
+    await cdp('Page.reload', {}, page.session);
+    await until(() => page.evaluate("!window.beforeReload && document.readyState === 'complete'"), 'index reload');
+    assert.equal(await page.evaluate("!!document.querySelector('#diagram')?.hash"), true, 'reloaded index restores handoff');
+    assert.equal(await page.evaluate("document.querySelector('#external').hash"), '');
+    assert.equal(await page.evaluate("document.querySelector('#unlisted').hash"), '');
+    assert.equal(await page.evaluate("JSON.stringify(history.state).includes('browser-test-token')"), false);
+    await page.click('#diagram');
+    await navigateToSource(3);
+
+    await cdp('Page.navigate', {url: origin + '/index.html'}, page.session);
+    await until(() => page.evaluate("location.pathname === '/index.html' && document.readyState === 'complete'"), 'fresh index entry');
+    assert.equal(await page.evaluate("document.querySelector('#diagram').hash"), '', 'a fresh bare URL has no handoff');
   });
 
   await check('class click, explicit method mapping, keyboard access, and fragment removal', async () => {
@@ -402,6 +445,7 @@ flowchart TB
   await check('failed initialization is visible and never submits a navigation', async () => {
     const page = await open({unavailable: true});
     assert.match(await page.text(), /403/);
+    assert.equal(await page.evaluate("sessionStorage.getItem('diagram-source-navigator:' + location.pathname)"), null);
     await page.click('#class-valid');
     await until(async () => (await page.text()).includes('服务不可用'), 'initialization failure');
     assert.equal(scenario.requests.length, 0);

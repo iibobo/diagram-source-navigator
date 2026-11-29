@@ -1,7 +1,15 @@
 (() => {
   'use strict';
-  const token = new URLSearchParams(location.hash.slice(1)).get('navigator-token');
-  history.replaceState(null, '', location.pathname + location.search);
+  const fragmentToken = new URLSearchParams(location.hash.slice(1)).get('navigator-token');
+  const sessionKey = 'diagram-source-navigator:' + location.pathname;
+  let token = fragmentToken;
+  try {
+    if (fragmentToken) sessionStorage.setItem(sessionKey, fragmentToken);
+    else if (history.state?.diagramSourceNavigator === true) token = sessionStorage.getItem(sessionKey);
+  } catch {
+    // Storage can be disabled. The initial fragment still authorizes this document.
+  }
+  if (fragmentToken) history.replaceState({...history.state, diagramSourceNavigator: true}, '', location.pathname + location.search);
   if (!token) return;
   const indexTargets = document.currentScript?.dataset.navigatorIndex;
   if (indexTargets !== undefined) {
@@ -22,7 +30,7 @@
   const headers = {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'};
   const HTTP_TIMEOUT = 10000, NAVIGATION_TIMEOUT = 90000;
   let symbols = Object.create(null), busy = false, pageClosed = false, activeRequest = null;
-  let invalidMappings = 0;
+  let invalidMappings = 0, pageGeneration = 0;
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const classNameValid = value => typeof value === 'string' && value.length <= 500 && /^[\p{ID_Start}_$][\p{ID_Continue}.$]*$/u.test(value);
   const methodNameValid = value => typeof value === 'string' && value.length <= 200 && /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u.test(value);
@@ -91,7 +99,16 @@
     const timeout = setTimeout(() => controller.abort(new Error('本地导航接口请求超时，请重试')), HTTP_TIMEOUT);
     try {
       const response = await fetch(path, {...options, headers: {...headers, ...options.headers}, signal: controller.signal});
-      if (!response.ok) throw new Error('本地导航接口返回 ' + response.status + '；请从 IDEA 菜单重新打开页面');
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          try {
+            if (sessionStorage.getItem(sessionKey) === token) sessionStorage.removeItem(sessionKey);
+          } catch {
+            // Storage may be disabled.
+          }
+        }
+        throw new Error('本地导航接口返回 ' + response.status + '；请从 IDEA 菜单重新打开页面');
+      }
       return await response.json();
     } finally {
       clearTimeout(timeout);
@@ -234,25 +251,26 @@
     busy = true; auditButton.disabled = true;
     const results = [], tabs = [...document.querySelectorAll('#tabs [role="tab"]')];
     const original = tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true');
+    const generation = pageGeneration;
     try {
       if (!await ready) throw new Error('导航服务不可用，请从 IDEA 菜单重新打开');
       const diagrams = tabs.length ? tabs : [...document.querySelectorAll('svg')].filter(svg => svg.querySelector('g.node'));
       if (!diagrams.length) throw new Error('没有可检查的图表');
       for (let index = 0; index < diagrams.length; index++) {
-        if (pageClosed) throw new Error('页面会话已关闭');
+        if (generation !== pageGeneration) throw new Error('页面会话已关闭');
         const previous = document.querySelector('#canvas svg');
         const current = !tabs.length || tabs[index].getAttribute('aria-selected') === 'true';
         if (tabs.length) tabs[index].click();
         const deadline = Date.now() + 30000;
         while (tabs.length && (!document.querySelector('#canvas svg') || (!current && document.querySelector('#canvas svg') === previous)) && Date.now() < deadline) {
-          if (pageClosed) throw new Error('页面会话已关闭');
+          if (generation !== pageGeneration) throw new Error('页面会话已关闭');
           await pause(100);
         }
         const label = tabs.length ? tabs[index].textContent : '图 ' + (index + 1);
         const svg = tabs.length ? document.querySelector('#canvas svg') : diagrams[index];
         if (!svg || (!current && svg === previous)) throw new Error('图表渲染超时：' + label);
         for (const text of svg.querySelectorAll('g.node text, [data-source-symbol]')) {
-          if (pageClosed) throw new Error('页面会话已关闭');
+          if (generation !== pageGeneration) throw new Error('页面会话已关闭');
           const target = targetOf(text);
           const isMethod = text.closest('.methods-group');
           const nodeName = text.closest('g.node')?.id.match(/(?:^|-)classId-(.+)-\d+$/)?.[1];
@@ -273,12 +291,20 @@
       };
       notice.append(download);
     } catch (error) { message('检查中断：' + error.message, true); }
-    finally { if (!pageClosed && original >= 0) tabs[original].click(); busy = false; auditButton.disabled = false; }
+    finally { if (generation === pageGeneration && original >= 0) tabs[original].click(); busy = false; auditButton.disabled = false; }
   };
   const observer = new MutationObserver(mark);
-  observer.observe(document.body, {childList: true, subtree: true});
+  const observe = () => observer.observe(document.body, {childList: true, subtree: true});
+  observe();
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    pageClosed = false;
+    observe();
+    mark();
+  });
   window.addEventListener('pagehide', () => {
     pageClosed = true;
+    pageGeneration++;
     observer.disconnect();
     clearTimeout(timer);
     if (activeRequest) {

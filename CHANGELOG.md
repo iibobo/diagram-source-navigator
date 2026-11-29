@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.4
+
+- Preserve source navigation when returning to a diagram index and reopening a diagram.
+
 ## 0.3.3
 
 - Open a diagram index and navigate to Java sources from its linked HTML pages.
