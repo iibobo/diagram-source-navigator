@@ -1,5 +1,33 @@
 # Release validation — 0.3.0
 
+## Upload package — 0.3.3, 2026-11-29
+
+Signed the 0.3.3 candidate from the uncommitted working tree on top of `64aea89`
+using JDK 25.0.2 and the existing RSA-4096 author key and 2037-expiry certificate.
+Gradle `check buildPlugin pluginChecksum signedPluginChecksum` executed the PSI
+tests, HTTP tests, signing, signature verification and signed checksum: 13 PSI
+tests with zero failures/errors/skips and 351 HTTP/navigation-contract checks
+passed. All 17 real-Chrome browser scenarios passed with the updated
+`render-flowcharts` renderer from `/Users/lzp/Projects/skills`. Both distribution
+checks passed, and Marketplace ZIP Signer 0.1.45 verified the signed archive
+against `docs/release-signing.crt` and rejected the unsigned archive. Signed and
+unsigned ZIPs contain a byte-identical plugin JAR. Plugin Verifier passed against
+IDEA 2026.2.3 (`IU-262.10968.63`), verdict `Compatible`.
+
+- Upload ZIP: `build/distributions/diagram-source-navigator-0.3.3-signed.zip`.
+  SHA-256: `f1686002d33ecd865be5638cf418ece155fadbdef35f6fb56cf4aa0d99e59942`.
+- Unsigned ZIP SHA-256:
+  `76bc7e3803051b004b5f45e83619eef6973e2f61a606ddfe80f0f8ea2d28288e`.
+  This Gradle archive supersedes the Python-built package hash recorded below.
+- Build, browser and verifier logs: `build/reports/release-0.3.3/`.
+
+The installed skill 0.1.1 still writes `flowcharts/generated.assets/`, which the
+browser fixture does not serve, so its generated-diagram scenario times out. The
+navigation server still permits that layout for standalone pages, but the browser
+suite no longer covers it. Manual IDEA acceptance, a CI run for this candidate,
+the offline verification and the other six compatibility targets were not run.
+Marketplace upload and the outstanding release acceptance checks remain pending.
+
 ## Upload package — 0.3.2, 2026-11-23
 
 Updated `pluginVersion` to 0.3.2 and added release notes for the README diagram
@@ -188,3 +216,18 @@ for this descriptor-only change. Current identities supersede older archive hash
 Screenshots are separate Marketplace Media assets, not automatically uploaded
 by signing the ZIP. Rollback remains deferred; Marketplace is not submitted.
 See build/reports/latest-release.json and latest-release-build.log.
+
+## 0.3.3 diagram index and direct-page candidate — 2026-11-29
+
+- The offline package build passed 351 loopback HTTP/navigation checks. The
+  index session serves its listed local pages, isolates page symbol maps and
+  rejects unlisted pages. Directly opened project pages can load shared assets.
+- All 17 real-Chrome bridge scenarios passed, including token handoff only to
+  the listed diagram link and a navigation request from that linked page.
+- The local 0.3.3 distribution passed metadata, resources, license, bytecode and
+  checksum validation. SHA-256:
+  `601a8df65721dfecceaa4ca67ed77654fcb1d87956a24bda4a2b160fe128d7a9`.
+- Signing, the Gradle PSI/HTTP/browser/verifier results and the upload archive are
+  recorded in the upload package section above. This candidate was not submitted
+  to Marketplace. Manual IDEA acceptance, CI and the full Plugin Verifier matrix
+  were not run for this candidate.

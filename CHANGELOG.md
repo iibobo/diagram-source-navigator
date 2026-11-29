@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+
+- Open a diagram index and navigate to Java sources from its linked HTML pages.
+- Open individual project diagram pages with their shared assets.
+
 ## 0.3.2
 
 - Update README source-navigation guides for class, sequence, and flowchart diagrams.

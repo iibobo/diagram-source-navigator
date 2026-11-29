@@ -70,11 +70,20 @@ flowchart TB
   Step["Retry"] --> Done["Done"]
 \`\`\`
 `);
-    execFileSync('python3', [process.env.FLOWCHART_RENDERER, source]);
+    execFileSync('python3', [process.env.FLOWCHART_RENDERER, source, '--output', join(temporary, 'generated.html')]);
   }
   http = createServer(async (request, response) => {
     try {
       const path = new URL(request.url, 'http://localhost').pathname;
+      if (path === '/index.html' && scenario.index) {
+        const links = encodeURIComponent(JSON.stringify(['/fixture']));
+        response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+        response.end(`<html><head><script src="/navigator-bridge.js" defer data-navigator-index="${links}"></script></head>
+          <body><a id="diagram" href="/fixture">Diagram</a>
+          <a id="unlisted" href="/unlisted.html">Unlisted</a>
+          <a id="external" href="https://example.invalid/fixture">External</a></body></html>`);
+        return;
+      }
       if (path === '/fixture') {
         response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
         response.end(fixture(scenario.map ?? JSON.stringify(validMap))); return;
@@ -84,7 +93,7 @@ flowchart TB
         response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
         response.end(page.replace('</head>', '<script src="/navigator-bridge.js" defer></script></head>')); return;
       }
-      if (scenario.generated && /^\/flowcharts\/generated\.assets\/[\w.-]+\.js$/.test(path)) {
+      if (scenario.generated && /^\/assets\/(?:viewers|shared)\/[\w./-]+\.js$/.test(path)) {
         const asset = await readFile(join(temporary, path.slice(1)));
         response.writeHead(200, {'Content-Type': 'text/javascript; charset=utf-8'});
         response.end(asset); return;
@@ -94,7 +103,7 @@ flowchart TB
       }
       if (path.startsWith('/api/')) {
         assert.equal(request.headers.authorization, 'Bearer browser-test-token');
-        if (path === '/api/symbol-map') {
+        if (path.split('?')[0] === '/api/symbol-map') {
           json(response, scenario.symbols ?? {Valid: 'demo.Valid', Second: 'demo.Second'}, scenario.unavailable ? 403 : 200); return;
         }
         // Chrome may retry idempotent DELETE requests; count cancelled task IDs.
@@ -181,7 +190,7 @@ flowchart TB
       window.setTimeout = (callback, milliseconds, ...args) => original(callback,
         milliseconds === 10000 ? ${['body-stall', 'post-stall'].includes(options.mode) ? 1500 : 10000} : milliseconds === 90000 ? ${options.fastDeadline ? 1500 : 90000} : milliseconds === 100 ? 20 : milliseconds, ...args);
     })();`}, session);
-    await cdp('Page.navigate', {url: origin + (options.generated ? '/generated.html' : '/fixture') + '#navigator-token=browser-test-token'}, session);
+    await cdp('Page.navigate', {url: origin + (options.index ? '/index.html' : options.generated ? '/generated.html' : '/fixture') + '#navigator-token=browser-test-token'}, session);
     const evaluate = async expression => {
       const result = await cdp('Runtime.evaluate', {expression, returnByValue: true, awaitPromise: true}, session);
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
@@ -189,7 +198,12 @@ flowchart TB
     };
     const text = () => evaluate("document.querySelector('#navigator-notice')?.textContent || ''");
     pageText = text;
+    if (options.index) {
+      await until(() => evaluate("document.querySelector('#diagram')?.hash.includes('navigator-token')"),
+          'index link handoff');
+    } else {
     await until(() => evaluate(options.unavailable ? "!!document.querySelector('#navigator-notice')" : "document.documentElement?.dataset.ideaBridgeReady === 'true'"), 'bridge initialization');
+    }
     const click = async selector => {
       const point = await evaluate(`(() => {const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
       await cdp('Input.dispatchMouseEvent', {type: 'mousePressed', ...point, button: 'left', clickCount: 1}, session);
@@ -200,6 +214,19 @@ flowchart TB
   async function check(name, work) {
     await work(); checks++; console.log('PASS ' + name);
   }
+
+  await check('index hands navigation only to its allowlisted local diagram link', async () => {
+    const page = await open({index: true});
+    assert.equal(await page.evaluate('location.hash'), '');
+    assert.equal(await page.evaluate("document.querySelector('#external').hash"), '');
+    assert.equal(await page.evaluate("document.querySelector('#unlisted').hash"), '');
+    await page.click('#diagram');
+    await until(() => page.evaluate("document.documentElement?.dataset.ideaBridgeReady === 'true'"), 'linked page initialization');
+    assert.equal(await page.evaluate('location.hash'), '');
+    await page.click('#class-valid');
+    await until(() => scenario.requests.length === 1, 'linked page navigates');
+    assert.deepEqual(scenario.requests[0], {className: 'demo.Valid'});
+  });
 
   await check('class click, explicit method mapping, keyboard access, and fragment removal', async () => {
     const page = await open();

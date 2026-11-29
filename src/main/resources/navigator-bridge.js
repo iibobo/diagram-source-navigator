@@ -3,6 +3,22 @@
   const token = new URLSearchParams(location.hash.slice(1)).get('navigator-token');
   history.replaceState(null, '', location.pathname + location.search);
   if (!token) return;
+  const indexTargets = document.currentScript?.dataset.navigatorIndex;
+  if (indexTargets !== undefined) {
+    const allowed = new Set(JSON.parse(decodeURIComponent(indexTargets)));
+    for (const anchor of document.querySelectorAll('a[href]')) {
+      const target = new URL(anchor.href);
+      let path;
+      try { path = decodeURIComponent(target.pathname); }
+      catch { continue; }
+      if (target.protocol === location.protocol && target.origin === location.origin && !target.search && !target.hash
+          && allowed.has(path)) {
+        target.hash = new URLSearchParams({'navigator-token': token}).toString();
+        anchor.href = target.href;
+      }
+    }
+    return;
+  }
   const headers = {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'};
   const HTTP_TIMEOUT = 10000, NAVIGATION_TIMEOUT = 90000;
   let symbols = Object.create(null), busy = false, pageClosed = false, activeRequest = null;
@@ -270,7 +286,7 @@
       cancelRequest(activeRequest);
     }
   });
-  const ready = api('/api/symbol-map').then(map => {
+  const ready = api('/api/symbol-map?' + new URLSearchParams({page: decodeURIComponent(location.pathname)})).then(map => {
     if (!object(map)) throw new Error('导航服务返回了无效源码映射');
     for (const [name, value] of Object.entries(map)) {
       if (classNameValid(value)) symbols[name] = value;

@@ -96,6 +96,7 @@ public final class NavigationServerTest {
       try (var server = new NavigationServer(named, (request, done) -> {})) {
         check(get(server.url().split("#")[0], null).statusCode() == 200, "spaces, plus and Unicode filenames");
       }
+      indexChecks(root);
       lifecycleChecks(root);
       System.out.println("PASS " + checks + " HTTP/navigation-contract checks");
     } finally {
@@ -104,6 +105,54 @@ public final class NavigationServerTest {
       }
     }
   }
+  /** Exercise project index sessions, direct-page sessions and their resource boundaries. */
+  private static void indexChecks(Path testRoot) throws Exception {
+    Path design = Files.createDirectory(testRoot.resolve("design"));
+    Path topic = Files.createDirectory(design.resolve("task"));
+    Path assets = Files.createDirectories(design.resolve("assets/viewers"));
+    Files.writeString(assets.resolve("asset.js"), "// shared fixture");
+    Path first = topic.resolve("台账.html");
+    Path second = topic.resolve("sequence.html");
+    Path privatePage = topic.resolve("private.html");
+    Files.writeString(first, "<head><script id='source-map'>{\"Same\":{\"className\":\"demo.First\"}}</script></head>");
+    Files.writeString(second, "<head><script id='source-map'>{\"Same\":{\"className\":\"demo.Second\"}}</script></head>");
+    Files.writeString(privatePage, "<html>Unlisted page</html>");
+    Files.writeString(topic.resolve("private.js"), "// not a shared asset");
+    Path index = design.resolve("index.html");
+    String encoded = URLEncoder.encode(first.getFileName().toString(), java.nio.charset.StandardCharsets.UTF_8);
+    Files.writeString(index, """
+        <head></head><!-- iibobo-skills: project index -->
+        <a href="task/%s">First</a><a href='task/sequence.html'>Second</a>
+        <a href="../diagram.html">Outside</a><a href="https://example.invalid/view.html">External</a>
+        <!-- <a href="task/private.html">Unlisted</a> -->
+        <a title='literal href="task/private.html"'>No link</a>
+        """.formatted(encoded));
+    try (var server = new NavigationServer(index, (request, done) -> {})) {
+      URI entry = URI.create(server.url());
+      String origin = "http://" + entry.getAuthority(), token = entry.getFragment().substring(16);
+      var home = get(origin + "/index.html", null);
+      check(home.body().contains("data-navigator-index"), "index installs local link handoff");
+      check(!home.body().contains(token), "index does not embed token");
+      check(get(origin + "/task/" + encoded, null).body().contains("/navigator-bridge.js"), "linked page is served");
+      check(get(origin + "/assets/viewers/asset.js", null).statusCode() == 200, "shared project asset served");
+      check(get(origin + "/task/private.html", null).statusCode() == 403, "unlisted page denied");
+      check(get(origin + "/task/private.js", null).statusCode() == 403, "non-asset script denied");
+      check(get(origin + "/api/symbol-map?page=%2Ftask%2F" + encoded, token).body().contains("demo.First"),
+          "index session chooses the linked page's symbol map");
+      check(get(origin + "/api/symbol-map?page=%2Ftask%2Fsequence.html", token).body().contains("demo.Second"),
+          "second page has its own symbol map");
+      check(get(origin + "/api/symbol-map?page=%2Ftask%2Fprivate.html", token).statusCode() == 404,
+          "unknown page map denied");
+    }
+    try (var server = new NavigationServer(first, (request, done) -> {})) {
+      URI entry = URI.create(server.url());
+      String origin = "http://" + entry.getAuthority();
+      check(entry.getPath().equals("/task/台账.html"), "direct page keeps its project-relative URL");
+      check(get(origin + "/assets/viewers/asset.js", null).statusCode() == 200, "direct page can use shared assets");
+      check(get(origin + "/task/sequence.html", null).statusCode() == 403, "direct selection does not open sibling pages");
+    }
+  }
+
   private static void lifecycleChecks(Path root) throws Exception {
     Path html = root.resolve("lifecycle.html");
     Files.writeString(html, """

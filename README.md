@@ -94,6 +94,8 @@ Gradle 首次需要联网获取构建插件和测试框架。`check` 包括真�
 
 可以直接通过插件打开现有 Spring AI 类图。通过 Tools 菜单或工具窗口打开的页面都会启用源码导航。
 
+项目有 `design/index.html` 时，可以在 IDEA 文件选择器中直接选它。点击索引中的主题图页会继续使用同一个导航会话，各页读取自己的源码映射。也可以直接选择某个主题里的 HTML；通过项目索引识别后，图页仍能加载 `design/assets/`。独立导出的单页可按原方式打开。
+
 成功打开新一批 HTML 后，上一批页面的导航会话随即失效。刷新页面导致配对令牌丢失时，可从插件入口重新打开。关闭项目或卸载插件时会释放当前批次的所有会话。
 
 ## 图形与源码映射
@@ -130,10 +132,10 @@ flowchart TB
 
 - `OpenDiagramAction` 和 `DiagramToolWindowFactory`：提供 Tools 菜单和左下角工具窗口入口，共用 HTML 多选和浏览器打开流程。
 - `NavigatorService`：`ReadAction.nonBlocking().inSmartMode()` 在后台解析 PSI，用智能指针把结果传到 UI 线程；`navigationElement` / `Navigatable` 打开声明。重载和同名依赖候选保留真实文件位置。
-- `NavigationServer`：随机回环端口、会话令牌、Host/Origin 校验；只提供所选 HTML 及同目录图形资源，不提供目录列表、Java 下载或任意路径执行。
+- `NavigationServer`：随机回环端口、会话令牌、Host/Origin 校验；只提供所选 HTML、索引明确链接的本地图页和允许的图形资源，不提供目录列表、Java 下载或任意路径执行。
 - `navigator-bridge.js`：捕获类/方法点击，提交符号，轮询真实导航完成状态，展示候选；拦截旧 `idea://` 链接。
 
-服务启动后通过 URL fragment 把随机令牌交给页面，页面立即清除地址栏中的 fragment，只在内存持有。HTTP API 需要 Bearer 令牌；不开放 CORS。静态资源限制在所选 HTML 的真实父目录，拒绝越界符号链接及隐藏文件。只选择可信的本地 HTML；它会作为网页运行。
+服务启动后通过 URL fragment 把随机令牌交给页面，页面立即清除地址栏中的 fragment，只在内存持有。HTTP API 需要 Bearer 令牌；不开放 CORS。静态资源限制在所选 HTML 的真实父目录；通过项目索引共享资源时限于设计目录下的 assets，拒绝越界符号链接及隐藏文件。只选择可信的本地 HTML；它会作为网页运行。
 页面中的第三方脚本也能使用其导航权限，HTML 自身仍可能加载外网资源。插件无遥测，
 但不会把任意用户 HTML 变成离线或不可信脚本沙箱。最小示例使用固定 SVG，无外网依赖。
 

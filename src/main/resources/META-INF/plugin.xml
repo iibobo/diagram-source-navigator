@@ -18,7 +18,7 @@
       <li>Use keyboard navigation and export a report of diagram navigation checks.</li>
       <li>Process navigation locally with a project-scoped, authenticated loopback service; no telemetry.</li>
     </ul>
-    <p>Requires IntelliJ IDEA 2026.2.x with Java support. Open one or more trusted local HTML diagrams from
+    <p>Requires IntelliJ IDEA 2026.2.x with Java support. Open a trusted local diagram index or one or more trusted HTML diagrams from
     the Diagram Source Navigator tool window or Tools → Open Class Diagram with Source Navigation. The diagrams must provide source mappings.
     Flowcharts generated with the compatible render-flowcharts skill can open a specific line in a Java source file.</p>
     <p>中文：从本地 Mermaid 图表跳转到 Java 类、方法或指定源码行。导航在本机完成，不收集遥测。</p>
@@ -27,6 +27,7 @@
     也可使用其他提供兼容源码映射的可信 HTML 类图。</p>
   ]]></description>
   <change-notes><![CDATA[
+    <p>0.3.3: open a diagram index or a single HTML page and navigate to its Java sources.</p>
     <p>0.3.2: updated README source-navigation guides for class, sequence, and flowchart diagrams.</p>
     <p>0.3.1: multiple diagrams and flowchart source navigation.</p>
     <ul>
